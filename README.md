@@ -240,6 +240,51 @@ en un solo lugar.
 Falta que las trazas y los mensajes de error pasen por ahí, como ya pasa el
 `toString`.
 
+## What comes in: who may set a datum
+
+The other direction of `toRecipient`: there the question is what the caller
+may **see**, here what it may **set** (`ive-docs/datos-sensibles.md`, section
+9). `AcceptedInput.filter` goes right after the input is validated and before
+the service, and applies one rule per `GuardedField`, in this order:
+
+0. **Integrity null or `LOW`**: not touched, not recorded.
+1. **Not present**: nothing to do. A key present with `null` is a value
+   ("make it empty"); a bean that keeps `arrived()` says which ones came.
+2. **No change** (only with a current record): the value equals the stored one,
+   or equals the form *this* sender receives of it when that form has no way
+   back (masked, hashed, redacted, omitted, generalized). It is taken out -- it
+   "did not come", the stored value is kept --, with no grant and no record.
+   Lists go positionally; a list that is the datum itself (`x[]` as the last
+   step) is unchanged only at the same length with every position unchanged.
+3. **`MODERATE`**: accepted and recorded.
+4. **`HIGH`**: accepted only if one of its `Grant`s holds -- all its
+   permissions and, if it names one, the record role towards the stored
+   record (a role someone has towards *that* record, not a global role) --;
+   recorded either way, and taken out when not accepted. **No grants means
+   nobody**: the generated code passes the implicit one. A `Grant` that
+   requires nothing -- no permission and no record role -- is refused when it
+   is built: it would let anyone in.
+
+The trust level **no longer decides what comes in**: it only says which form
+the sender received, and when that form cannot be computed (no row, an
+undeclared level, a missing port) the value is a change, never an error.
+Record roles are resolved on the stored record (`RecordRoleResolver`; null
+means nobody holds any), never on the input; in a Create only `owner` can be
+held, by whoever has an owner identity.
+
+`ChangeRecord` says the field, the Intent, the subject, the actor, when, and
+whether it was applied -- **never the value**. One per field, not per list
+element, named by the declared path joined with dots (`items[].nota`). `ChangeRecorder.LOG` writes one
+log line each. **If a record cannot be written, nothing is applied**:
+`ChangeNotRecordedException` (condition `changeNotRecorded`, a 503), with the
+input left as it came: every decision is taken first, every record written
+next, and only then is the input touched.
+
+**Java changes the input in place** -- it is the object the framework built
+for this request, and nobody else holds it -- and returns it. The Python and
+TypeScript libraries work on a copy instead, and return the same object when
+nothing is removed.
+
 ## La precedencia, escrita una sola vez
 
 `PrecedenceTable` es una `DecisionTable` armada con reglas que aplica la
